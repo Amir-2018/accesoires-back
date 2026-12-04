@@ -10,6 +10,12 @@ cp backend/.env.example backend/.env
 
 Configurer au minimum `DATABASE_URL` et `JWT_SECRET`. `DATABASE_URL` doit être une URL PostgreSQL (`postgresql://` ou `postgres://`). Utiliser la connexion interne pour un déploiement Render et la connexion externe depuis un poste local. En local, définir `DATABASE_URL` dans un seul fichier : `prisma/.env` (recommandé) ou `.env`. En production, la fournir comme variable d’environnement. Ne jamais committer les fichiers `.env`.
 
+La galerie publique d’avis clients (`GET /api/client-reviews`) stocke ses images dans `CLIENT_REVIEWS_STORAGE_DIR` et les sert sous `/media/client-reviews`. En local, le stockage par défaut est `./data/client-reviews`; en production, ce chemin doit être monté sur un disque persistant. `PUBLIC_MEDIA_BASE_URL` doit être l’URL absolue publique du préfixe média, par exemple `https://api.example.com/media/client-reviews`. Les URL sont générées depuis cette configuration; gardez-la stable afin que les liens déjà partagés restent accessibles.
+
+Les nouveaux avis sont des brouillons par défaut. La publication exige que le superviseur confirme explicitement l’autorisation (`consentConfirmed=true`); le backend enregistre alors `consentConfirmedAt` avec l’heure serveur. Avant publication, masquer les numéros, identifiants, photos de profil et autres données personnelles, sauf consentement explicite. Le texte alternatif décrit la capture sans retranscrire ni attribuer de propos.
+
+L’upload superviseur utilise `multipart/form-data` avec `image`, `source` (`facebook` ou `whatsapp`) et `altText`; `sortOrder`, `isPublished` et `consentConfirmed` sont facultatifs. Le formulaire de gestion requiert une confirmation explicite pour publier. Les images JPEG, PNG et WebP sont limitées à 5 Mo et vérifiées par leur signature binaire.
+
 Les promotions comportent un titre, une remise et une période inclusive évaluée en UTC. Le backend génère leur slug depuis le titre. L’image est celle de l’article associé, pas de la promotion. Après une modification du schéma, appliquer les migrations SQL dans `prisma/migrations` ou `npm run prisma:push`, puis régénérer Prisma Client.
 
 Depuis la racine du dépôt :
@@ -32,21 +38,26 @@ docker build -t zen-backend .
 ```
 
 The container expects a reachable PostgreSQL database; provide `DATABASE_URL`,
-`JWT_SECRET`, and `FRONTEND_URL` at runtime rather than copying a `.env` file
+`JWT_SECRET`, `FRONTEND_URL`, and `PUBLIC_MEDIA_BASE_URL` at runtime rather than copying a `.env` file
 into the image. Apply pending database migrations before starting a new version:
 
 ```bash
 cp .env.example .env
-# Set the real DATABASE_URL, JWT_SECRET, and FRONTEND_URL values in .env.
+# Set DATABASE_URL, JWT_SECRET, FRONTEND_URL, and PUBLIC_MEDIA_BASE_URL in .env.
 docker compose run --build --rm backend npm run prisma:migrate
 docker compose up -d --build
 ```
 
 Docker Compose passes the host `.env` values into the container; it does not
 copy the file into the image. On a server platform that deploys the image
-directly, set `DATABASE_URL` and `JWT_SECRET` (and `FRONTEND_URL` as needed) in
-the platform's environment-variable settings instead. `DATABASE_URL` must point
-to a reachable PostgreSQL database.
+directly, set `DATABASE_URL`, `JWT_SECRET`, `PUBLIC_MEDIA_BASE_URL`, and
+`CLIENT_REVIEWS_STORAGE_DIR` (and `FRONTEND_URL` as needed) in the platform's
+environment-variable settings instead. `DATABASE_URL` must point to a reachable
+PostgreSQL database. Mount a persistent disk at `CLIENT_REVIEWS_STORAGE_DIR` and
+make it writable by the non-root `node` process. For Render, attach a persistent
+disk to the backend service (for example at `/var/data`) and set
+`CLIENT_REVIEWS_STORAGE_DIR=/var/data/client-reviews`; do not rely on the
+service's ephemeral filesystem.
 
 If `prisma migrate deploy` reports `P1001`, verify the database is running and
 that the host in `DATABASE_URL` is externally reachable from the Docker server.
@@ -68,6 +79,7 @@ network access to PostgreSQL.
 - FAQ CRUD et recherche : `/api/conversations/knowledge/articles`
 - Pilotage : `GET /api/conversations/analytics/overview`
 - Tableau de bord superviseur : `GET /api/dashboard/overview?period=30d` (périodes `7d`, `30d`, `90d`)
+- Galerie publique d’avis : `GET /api/client-reviews`; gestion superviseur : `GET /api/client-reviews/admin`, `POST /api/client-reviews`, `PATCH /api/client-reviews/:id`, `DELETE /api/client-reviews/:id`
 
 Le tableau de bord utilise les dates calendaires UTC, comme les règles de validité des promotions. La période inclut aujourd’hui et les jours précédents demandés; les requêtes couvrent `[début à 00:00 UTC, lendemain de la fin à 00:00 UTC)`. Les agrégats sont lus dans une transaction cohérente et les montants utilisent les valeurs historiques enregistrées sur les commandes et leurs lignes.
 

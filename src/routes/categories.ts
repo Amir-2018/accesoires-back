@@ -50,11 +50,12 @@ router.patch("/:id", asyncHandler(async (req, res) => {
 
 router.delete("/:id", asyncHandler(async (req, res) => {
   const id = routeParam(req.params.id, "id");
-  const category = await prisma.category.findUnique({ where: { id } });
-  if (!category) throw new HttpError(404, "Catégorie introuvable.");
-  const used = await prisma.article.count({ where: { categorie: category.nom } });
-  if (used > 0) throw new HttpError(409, "Cette catégorie est encore utilisée par un article.");
-  await prisma.category.delete({ where: { id } });
+  await prisma.$transaction(async (tx) => {
+    const category = await tx.category.findUnique({ where: { id } });
+    if (!category) throw new HttpError(404, "Catégorie introuvable.");
+    await tx.article.deleteMany({ where: { categorie: category.nom } });
+    await tx.category.delete({ where: { id } });
+  });
   res.status(204).send();
 }));
 

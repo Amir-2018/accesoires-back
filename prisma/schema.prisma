@@ -92,9 +92,9 @@ model Order {
 }
 
 model OrderItem {
-  id              String  @id @default(cuid())
+  id              String   @id @default(cuid())
   orderId         String
-  articleId       String
+  articleId       String?
   nom             String
   prix            Int
   prixOriginal    Float?
@@ -102,8 +102,8 @@ model OrderItem {
   discountPercent Int?
   promotionSlug   String?
   quantite        Int
-  article         Article @relation(fields: [articleId], references: [id])
-  order           Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  article         Article? @relation(fields: [articleId], references: [id], onDelete: SetNull)
+  order           Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([orderId])
 }
@@ -192,6 +192,20 @@ model KnowledgeArticle {
   @@index([status, category])
 }
 
+model ClientReview {
+  id                 String             @id @default(cuid())
+  source             ClientReviewSource
+  imageKey           String             @unique
+  altText            String             @db.VarChar(240)
+  isPublished        Boolean            @default(false)
+  consentConfirmedAt DateTime?
+  sortOrder          Int                @default(0)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  @@index([isPublished, sortOrder, createdAt])
+}
+
 model AiDraft {
   id             String        @id @default(cuid())
   conversationId String
@@ -268,4 +282,9 @@ enum AiDraftStatus {
   approuvee
   envoyee
   rejetee
+}
+
+enum ClientReviewSource {
+  facebook
+  whatsapp
 }

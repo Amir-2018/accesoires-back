@@ -8,6 +8,13 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       NODE_ENV: production
       PORT: 4000
+      CLIENT_REVIEWS_STORAGE_DIR: /var/data/client-reviews
+      PUBLIC_MEDIA_BASE_URL: ${PUBLIC_MEDIA_BASE_URL:?Set PUBLIC_MEDIA_BASE_URL in .env}
     ports:
       - "4000:4000"
+    volumes:
+      - client_review_media:/var/data
     restart: unless-stopped
+
+volumes:
+  client_review_media:

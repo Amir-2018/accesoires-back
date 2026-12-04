@@ -11,6 +11,7 @@ import orderRoutes from "./routes/orders.js";
 import conversationRoutes from "./routes/conversations.js";
 import promotionRoutes from "./routes/promotions.js";
 import dashboardRoutes from "./routes/dashboard.js";
+import clientReviewRoutes from "./routes/client-reviews.js";
 
 export const app = express();
 const allowedOrigins = new Set([config.frontendUrl, "http://localhost:3000", "http://localhost:3001", "http://127.0.0.1:3000", "http://127.0.0.1:3001"]);
@@ -20,6 +21,12 @@ app.use(cors({ origin: (origin, callback) => {
 }, credentials: true }));
 app.use(express.json({ limit: "10mb" }));
 app.use(cookieParser());
+app.use("/media/client-reviews", express.static(config.clientReviewsStorageDir, {
+  dotfiles: "deny",
+  index: false,
+  immutable: true,
+  maxAge: "1y",
+}));
 
 app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
 app.get("/api/test", (_req, res) => res.json({ message: "oui je suis là" }));
@@ -31,4 +38,5 @@ app.use("/api/categories", categoryRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/conversations", conversationRoutes);
 app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/client-reviews", clientReviewRoutes);
 app.use(errorHandler);

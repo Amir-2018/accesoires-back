@@ -8,3 +8,4 @@ prisma/.env
 prisma/legacy-mysql-migrations
 coverage
 *.log
+data/client-reviews

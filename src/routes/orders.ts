@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import type { OrderStatus, Prisma } from "@prisma/client";
+import type { OrderStatus } from "@prisma/client";
 import { asyncHandler, HttpError, routeParam } from "../lib/http.js";
 import { prisma } from "../lib/prisma.js";
 import { utcToday } from "../lib/promotions.js";
@@ -59,19 +59,52 @@ async function createOrder(input: z.infer<typeof orderInput>, clientId?: string)
       }
     }
     const pricing = calculateOrderPricing(input.items, articles, now);
-    const items: Prisma.OrderItemCreateWithoutOrderInput[] = [];
     for (const requested of input.items) {
       const article = articles.find((candidate) => candidate.id === requested.articleId)!;
       const updated = await tx.article.updateMany({ where: { id: article.id, stock: { gte: requested.quantite } }, data: { stock: { decrement: requested.quantite } } });
       if (updated.count !== 1) throw new HttpError(409, `Stock insuffisant pour ${article.nom}.`);
     }
-    for (const item of pricing.items) {
-      const { articleId, prix, prixOriginal, ...snapshot } = item;
-      items.push({ article: { connect: { id: articleId } }, prix: prixOriginal, prixOriginal, prixRemise: prix, ...snapshot });
-    }
     const reference = await (async () => { for (;;) { const candidate = createReference(); if (!(await tx.order.findUnique({ where: { reference: candidate }, select: { id: true } }))) return candidate; } })();
-    return tx.order.create({ data: { reference, clientId, guestTokenHash, clientNom: `${input.prenom} ${input.nom}`, clientPrenom: input.prenom, clientEmail: input.email, clientTelephone: input.telephone, clientAdresse: input.adresse, subtotal: pricing.subtotal, discountTotal: pricing.discountTotal, promotionSlug: input.promotionSlug ?? null, total: Math.round(pricing.subtotal), totalExact: pricing.total, items: { create: items }, messages: { create: { authorRole: "system", authorNom: "ZEN", text: `Commande ${reference} créée. Un agent va la traiter.` } } }, include: includeOrder });
-  });
+    const order = await tx.order.create({
+      data: {
+        reference,
+        clientId,
+        guestTokenHash,
+        clientNom: `${input.prenom} ${input.nom}`,
+        clientPrenom: input.prenom,
+        clientEmail: input.email,
+        clientTelephone: input.telephone,
+        clientAdresse: input.adresse,
+        subtotal: pricing.subtotal,
+        discountTotal: pricing.discountTotal,
+        promotionSlug: input.promotionSlug ?? null,
+        total: Math.round(pricing.subtotal),
+        totalExact: pricing.total,
+      },
+    });
+    await tx.orderItem.createMany({
+      data: pricing.items.map((item) => ({
+        orderId: order.id,
+        articleId: item.articleId,
+        nom: item.nom,
+        prix: item.prixOriginal,
+        prixOriginal: item.prixOriginal,
+        prixRemise: item.prix,
+        discountPercent: item.discountPercent,
+        promotionSlug: item.promotionSlug,
+        quantite: item.quantite,
+      })),
+    });
+    await tx.orderMessage.create({
+      data: {
+        orderId: order.id,
+        authorRole: "system",
+        authorNom: "ZEN",
+        text: `Commande ${reference} créée. Un agent va la traiter.`,
+      },
+    });
+    return tx.order.findUniqueOrThrow({ where: { id: order.id }, include: includeOrder });
+  }, { timeout: 15_000 });
   return { order: apiOrder(order), trackingToken: token };
 }
 

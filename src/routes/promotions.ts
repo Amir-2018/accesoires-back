@@ -41,6 +41,7 @@ function promotionSlug(base: string, suffix: number): string {
 router.get("/", asyncHandler(async (_req, res) => {
   const promotions = await prisma.promotion.findMany({
     where: activePromotionWhere(utcToday()),
+    //include: { articles: true },
     orderBy: [{ startDate: "asc" }, { slug: "asc" }],
   });
   res.json({ promotions });
@@ -55,6 +56,7 @@ router.get("/:slug", asyncHandler(async (req, res) => {
   const slug = routeParam(req.params.slug, "slug");
   const promotion = await prisma.promotion.findFirst({
     where: { slug, ...activePromotionWhere(utcToday()) },
+   // include: { articles: true },
   });
   if (!promotion) throw new HttpError(404, "Promotion introuvable.");
   res.json({ promotion });

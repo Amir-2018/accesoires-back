@@ -8,3 +8,4 @@ build/
 prisma/.env
 coverage/
 *.log
+/data/client-reviews/

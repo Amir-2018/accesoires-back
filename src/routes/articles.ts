@@ -62,7 +62,7 @@ router.post("/", authenticate, requireRoles("supervisor"), asyncHandler(async (r
     }
     await assertPromotionExists(input.promotionId, async (id) => tx.promotion.findUnique({ where: { id }, select: { id: true } }));
     return tx.article.create({ data: input, include: articleWithPromotion });
-  });
+  }, { timeout: 15_000 });
   res.status(201).json({ article });
 }));
 
@@ -82,7 +82,7 @@ router.patch("/:id", authenticate, requireRoles("supervisor"), asyncHandler(asyn
       }
       throw error;
     }
-  });
+  }, { timeout: 15_000 });
   res.json({ article });
 }));
 

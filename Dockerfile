@@ -32,6 +32,8 @@ COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/prisma ./prisma
 COPY --from=build --chown=node:node /app/prisma.config.ts ./prisma.config.ts
 
+RUN mkdir -p /var/data/client-reviews && chown -R node:node /var/data
+
 USER node
 
 EXPOSE 4000

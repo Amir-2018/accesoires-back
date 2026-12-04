@@ -57,7 +57,8 @@ router.get("/overview", authenticate, requireRoles("supervisor"), asyncHandler(a
         SUM(COALESCE(item."prixRemise", item."prix") * item."quantite") AS "amount"
       FROM "OrderItem" AS item
       INNER JOIN "Order" AS "order" ON "order"."id" = item."orderId"
-      WHERE "order"."createdAt" >= ${range.startAt} AND "order"."createdAt" < ${range.endExclusive}
+      WHERE item."articleId" IS NOT NULL
+        AND "order"."createdAt" >= ${range.startAt} AND "order"."createdAt" < ${range.endExclusive}
       GROUP BY item."articleId"
       ORDER BY "quantity" DESC, "amount" DESC, "nom" ASC, "id" ASC
       LIMIT 5
