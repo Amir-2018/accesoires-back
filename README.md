@@ -10,6 +10,15 @@ cp backend/.env.example backend/.env
 
 Configurer au minimum `DATABASE_URL` et `JWT_SECRET`. `DATABASE_URL` doit être une URL PostgreSQL (`postgresql://` ou `postgres://`). Utiliser la connexion interne pour un déploiement Render et la connexion externe depuis un poste local. En local, définir `DATABASE_URL` dans un seul fichier : `prisma/.env` (recommandé) ou `.env`. En production, la fournir comme variable d’environnement. Ne jamais committer les fichiers `.env`.
 
+Pour une base locale neuve où seule la migration initiale est appliquée, marquer la migration de consentement datée avant la création de la galerie, puis déployer les migrations restantes :
+
+```bash
+npm exec -- prisma migrate resolve --applied 20261204142000_client_review_consent_timestamp
+npm run prisma:migrate
+```
+
+La migration `20261204150000_finalize_client_review_consent` applique le changement de consentement après la création de `ClientReview`. Ne supprimez pas les fichiers `migration.sql` des migrations.
+
 La galerie publique d’avis clients (`GET /api/client-reviews`) stocke ses images dans `CLIENT_REVIEWS_STORAGE_DIR` et les sert sous `/media/client-reviews`. En local, le stockage par défaut est `./data/client-reviews`; en production, ce chemin doit être monté sur un disque persistant. `PUBLIC_MEDIA_BASE_URL` doit être l’URL absolue publique du préfixe média, par exemple `https://api.example.com/media/client-reviews`. Les URL sont générées depuis cette configuration; gardez-la stable afin que les liens déjà partagés restent accessibles.
 
 Les nouveaux avis sont des brouillons par défaut. La publication exige que le superviseur confirme explicitement l’autorisation (`consentConfirmed=true`); le backend enregistre alors `consentConfirmedAt` avec l’heure serveur. Avant publication, masquer les numéros, identifiants, photos de profil et autres données personnelles, sauf consentement explicite. Le texte alternatif décrit la capture sans retranscrire ni attribuer de propos.
@@ -71,7 +80,8 @@ network access to PostgreSQL.
 
 ## Routes principales
 
-- Authentification : `/api/auth/*`
+- Authentification : `/api/auth/*`. `POST /api/auth/register` crée uniquement un compte client. `POST /api/auth/supervisors` crée un superviseur et requiert une session superviseur existante.
+- Création d’un superviseur : envoyer à `POST /api/auth/supervisors` un JSON `{ "username": "nouveau-superviseur", "email": "superviseur@example.com", "password": "un-mot-de-passe-long" }`. Le rôle est attribué côté serveur; ne pas envoyer de champ `role`.
 - Catalogue : `/api/articles/*`
 - Promotions publiques : `GET /api/promotions` et `GET /api/promotions/:slug`; gestion superviseur : `GET /api/promotions/admin`, `POST /api/promotions`, `PATCH /api/promotions/:id` et `DELETE /api/promotions/:id`.
 - Commandes et messages : `/api/orders/*`

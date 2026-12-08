@@ -30,7 +30,7 @@ const articleWithPromotion = { promotion: { select: promotionSelect } };
 
 router.get("/", asyncHandler(async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
-  const pageSize = Math.min(24, Math.max(1, Number(req.query.pageSize) || 6));
+  const pageSize = Math.min(6, Math.max(1, Number(req.query.pageSize) || 6));
   const search = typeof req.query.q === "string" ? req.query.q.trim() : "";
   const category = typeof req.query.categorie === "string" ? req.query.categorie.trim() : "";
   const promotionSlug = typeof req.query.promotion === "string" ? req.query.promotion.trim() : "";
@@ -40,10 +40,22 @@ router.get("/", asyncHandler(async (req, res) => {
     ...(search ? { OR: [{ nom: { contains: search } }, { description: { contains: search } }, { categorie: { contains: search } }] } : {}),
     ...(promotionSlug ? articlePromotionFilter(promotionSlug, today) : {}),
   };
-  const [articles, total] = await Promise.all([
-    prisma.article.findMany({ where, include: articleWithPromotion, orderBy: { nom: "asc" }, skip: (page - 1) * pageSize, take: pageSize }),
-    prisma.article.count({ where }),
-  ]);
+  const categoryGroups = await prisma.article.groupBy({
+    by: ["categorie"],
+    where,
+    orderBy: { categorie: "asc" },
+  });
+  const total = categoryGroups.length;
+  const pageCategories = categoryGroups.slice((page - 1) * pageSize, page * pageSize);
+  const articlesByCategory = await Promise.all(pageCategories.map(({ categorie }) =>
+    prisma.article.findMany({
+      where: { ...where, categorie },
+      include: articleWithPromotion,
+      orderBy: { nom: "asc" },
+      take: 6,
+    }),
+  ));
+  const articles = articlesByCategory.flat();
   res.json({ articles, pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } });
 }));
 
