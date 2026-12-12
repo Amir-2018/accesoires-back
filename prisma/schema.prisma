@@ -24,6 +24,7 @@ model User {
   messageRevisions      MessageRevision[]
   orders                Order[]
   messages              OrderMessage[]
+  orderNotifications    OrderNotification[]
 }
 
 model Article {
@@ -85,10 +86,28 @@ model Order {
   client          User?          @relation(fields: [clientId], references: [id])
   items           OrderItem[]
   messages        OrderMessage[]
+  notifications   OrderNotification[]
 
   @@index([clientId])
   @@index([status])
   @@index([createdAt])
+}
+
+model OrderNotification {
+  id             String                @id @default(cuid())
+  eventKey       String                @unique
+  orderId        String
+  recipientId    String
+  type           OrderNotificationType
+  previousStatus OrderStatus?
+  newStatus      OrderStatus?
+  createdAt      DateTime              @default(now())
+  readAt         DateTime?
+  order          Order                 @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  recipient      User                  @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, type, readAt, createdAt])
+  @@index([orderId, type])
 }
 
 model OrderItem {
@@ -253,6 +272,11 @@ enum OrderStatus {
   validee
   expediee
   livree
+}
+
+enum OrderNotificationType {
+  nouvelle_commande
+  changement_statut
 }
 
 enum MessageAuthorRole {

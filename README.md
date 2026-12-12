@@ -85,6 +85,7 @@ network access to PostgreSQL.
 - Catalogue : `/api/articles/*`
 - Promotions publiques : `GET /api/promotions` et `GET /api/promotions/:slug`; gestion superviseur : `GET /api/promotions/admin`, `POST /api/promotions`, `PATCH /api/promotions/:id` et `DELETE /api/promotions/:id`.
 - Commandes et messages : `/api/orders/*`
+- Notifications de commandes : `GET /api/notifications/orders` et `POST /api/notifications/orders/read` (clients et superviseurs, cookie de session requis)
 - Conversations, brouillons, validation, envoi et escalade : `/api/conversations/*`
 - FAQ CRUD et recherche : `/api/conversations/knowledge/articles`
 - Pilotage : `GET /api/conversations/analytics/overview`
@@ -94,6 +95,18 @@ network access to PostgreSQL.
 Le tableau de bord utilise les dates calendaires UTC, comme les règles de validité des promotions. La période inclut aujourd’hui et les jours précédents demandés; les requêtes couvrent `[début à 00:00 UTC, lendemain de la fin à 00:00 UTC)`. Les agrégats sont lus dans une transaction cohérente et les montants utilisent les valeurs historiques enregistrées sur les commandes et leurs lignes.
 
 Les routes de gestion exigent un cookie JWT. Les clients ne peuvent lire que leurs propres conversations et commandes. Les agents voient les conversations assignées ou non assignées. Les Supervisors voient les escalades et les indicateurs de pilotage.
+
+### Commandes et notifications
+
+`POST /api/orders` (client connecté) et `POST /api/orders/guest` enregistrent la commande, ses lignes, son message système et les notifications superviseur dans une même transaction. Chaque superviseur reçoit son propre état de lecture. Une commande invitée produit ces notifications sans associer de compte client.
+
+`GET /api/notifications/orders?limit=10&offset=0` renvoie `{ "unreadCount": number, "notifications": [...], "nextOffset": number | null }`. `limit` vaut 10 par défaut et doit être compris entre 1 et 50 ; `offset` vaut 0 par défaut et doit être un entier positif ou nul. Les notifications sont triées par date décroissante puis identifiant décroissant. Chaque entrée expose `id`, `type` (`new-order` ou `order-status-changed`), `orderReference`, `previousStatus`, `status`, `createdAt` ISO-8601 et `isRead`. `clientNom` n’est inclus que pour le rôle superviseur. `nextOffset` est `null` en fin de liste.
+
+Le compteur superviseur inclut seulement ses nouvelles commandes non lues ; le compteur client inclut seulement les changements de statut non lus qui lui sont destinés. `POST /api/notifications/orders/read` marque comme lues les notifications déjà reçues par l’utilisateur connecté et répond `{ "unreadCount": number }` avec le compteur restant. L’ouverture du panneau ou de la page ne marque pas les notifications comme lues. Les deux routes refusent les agents et les sessions absentes.
+
+Un superviseur peut persister un statut avec `PATCH /api/orders/:reference/status` et `{ "status": "en-attente" | "validee" | "expediee" | "livree" }`. La réponse est `{ "order": ... }`. La transition et, pour une commande liée à un compte client, sa notification de statut sont atomiques. Une transition inchangée n’ajoute aucune notification ; les commandes invitées n’en produisent pas.
+
+Pour afficher les données persistées côté frontend, appeler `GET /api/orders` avec le cookie de session : le backend renvoie `{ "orders": [...] }` et filtre automatiquement les commandes aux seules commandes du client authentifié. Les statuts sont sérialisés avec des tirets, comme dans le contrat frontend. Les vues « Mes commandes » et superviseur doivent lire cette réponse ; le superviseur doit appeler `PATCH /api/orders/:reference/status` au lieu de modifier uniquement `localStorage`. Tant que ces vues utilisent encore `getOrders`/`updateOrderStatus` depuis `localStorage`, les commandes visibles et statuts affichés dans ces vues ne sont pas synchronisés avec les notifications backend.
 
 Pour ouvrir une session psql avec la même URL que l’API : `psql "$DATABASE_URL"` (PowerShell : `psql $env:DATABASE_URL`).
 
@@ -107,4 +120,4 @@ Le seed crée les comptes et les données de base décrits dans [../examples/dem
 
 Le provider IA est optionnel. Avec `AI_PROVIDER=fallback`, les réponses utilisent la recherche locale dans les FAQ. Une base PostgreSQL joignable est nécessaire pour les conversations, commandes, FAQ et indicateurs.
 
-Les commandes du panneau superviseur frontend utilisent actuellement `localStorage` (`zen:orders`), distinct des commandes persistées en PostgreSQL par l’API. Les indicateurs de ce tableau de bord reflètent donc les commandes backend et ne seront pas cohérents avec les commandes locales tant que ce panneau n’est pas raccordé aux routes `/api/orders`.
+Les vues de commandes frontend utilisent encore `localStorage` (`zen:orders`), distinct des commandes persistées en PostgreSQL par l’API. Les indicateurs du tableau de bord et les notifications reflètent les commandes backend ; les vues « Mes commandes » et superviseur ne seront pas cohérentes tant qu’elles ne seront pas raccordées aux routes `/api/orders`.

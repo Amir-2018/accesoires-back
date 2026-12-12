@@ -7,6 +7,7 @@ import { utcToday } from "../lib/promotions.js";
 import { calculateOrderPricing } from "../lib/order-pricing.js";
 import { authenticate, requireRoles } from "../middleware/auth.js";
 import { createGuestToken, createReference, hashToken } from "../lib/security.js";
+import { recordNewOrderNotifications, persistOrderStatus, type OrderStatusRepository } from "../lib/order-notifications.js";
 
 const router = Router();
 const itemInput = z.object({ articleId: z.string().min(1), quantite: z.number().int().positive().max(99) });
@@ -22,6 +23,35 @@ const orderInput = z.object({
 const statusInput = z.object({ status: z.enum(["en-attente", "validee", "expediee", "livree"]) });
 const includeOrder = { items: true, messages: { orderBy: { createdAt: "asc" as const } } };
 const dbStatus = (status: string) => status.replace("-", "_") as OrderStatus;
+const orderStatusRepository: OrderStatusRepository = {
+  transaction: (work) => prisma.$transaction((tx) => work({
+    findOrder: (reference) => tx.order.findUnique({
+      where: { reference },
+      select: { id: true, reference: true, status: true, clientId: true },
+    }),
+    updateStatusIfCurrent: async (orderId, currentStatus, newStatus) => {
+      const result = await tx.order.updateMany({
+        where: { id: orderId, status: currentStatus },
+        data: { status: newStatus },
+      });
+      return result.count === 1;
+    },
+    createStatusNotification: async (notification) => {
+      await tx.orderNotification.create({ data: notification });
+    },
+    loadOrder: (reference) => tx.order.findUniqueOrThrow({ where: { reference }, include: includeOrder }),
+  })),
+};
+export function createOrderStatusRouter(repository: OrderStatusRepository = orderStatusRepository) {
+  const statusRouter = Router();
+  statusRouter.patch("/:reference/status", authenticate, requireRoles("supervisor"), asyncHandler(async (req, res) => {
+    const reference = routeParam(req.params.reference, "reference");
+    const input = statusInput.parse(req.body);
+    const order = await persistOrderStatus(repository, reference, dbStatus(input.status));
+    res.json({ order: apiOrder(order) });
+  }));
+  return statusRouter;
+}
 const apiOrder = (order: any) => {
   const { totalExact, ...safeOrder } = order;
   return {
@@ -36,6 +66,7 @@ const apiOrder = (order: any) => {
     })),
   };
 };
+router.use(createOrderStatusRouter());
 
 async function createOrder(input: z.infer<typeof orderInput>, clientId?: string) {
   const token = clientId ? null : createGuestToken();
@@ -103,6 +134,15 @@ async function createOrder(input: z.infer<typeof orderInput>, clientId?: string)
         text: `Commande ${reference} créée. Un agent va la traiter.`,
       },
     });
+    await recordNewOrderNotifications({
+      findSupervisorIds: async () => (await tx.user.findMany({
+        where: { role: "supervisor" },
+        select: { id: true },
+      })).map(({ id }) => id),
+      createNotifications: async (notifications) => {
+        await tx.orderNotification.createMany({ data: notifications });
+      },
+    }, order.id);
     return tx.order.findUniqueOrThrow({ where: { id: order.id }, include: includeOrder });
   }, { timeout: 15_000 });
   return { order: apiOrder(order), trackingToken: token };
@@ -139,13 +179,6 @@ router.get("/:reference", authenticate, asyncHandler(async (req, res) => {
   const order = await prisma.order.findUnique({ where: { reference }, include: includeOrder });
   if (!order) throw new HttpError(404, "Commande introuvable.");
   if (req.auth!.role === "client" && order.clientId !== req.auth!.userId) throw new HttpError(403, "Accès interdit.");
-  res.json({ order: apiOrder(order) });
-}));
-
-router.patch("/:reference/status", authenticate, requireRoles("agent", "supervisor"), asyncHandler(async (req, res) => {
-  const reference = routeParam(req.params.reference, "reference");
-  const input = statusInput.parse(req.body);
-  const order = await prisma.order.update({ where: { reference }, data: { status: dbStatus(input.status) }, include: includeOrder });
   res.json({ order: apiOrder(order) });
 }));
 
