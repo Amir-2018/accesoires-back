@@ -81,6 +81,7 @@ network access to PostgreSQL.
 ## Routes principales
 
 - Authentification : `/api/auth/*`. `POST /api/auth/register` crée uniquement un compte client. `POST /api/auth/supervisors` crée un superviseur et requiert une session superviseur existante.
+- Profil client : `GET /api/auth/me` renvoie `{ "user": { "id", "username", "email", "role", "createdAt", "updatedAt" } }` pour le client authentifié uniquement. `POST /api/auth/change-password` accepte exactement `{ "newPassword" }`; le nouveau mot de passe doit comporter 8 à 100 caractères. Le succès répond `204 No Content`; les champs supplémentaires sont refusés.
 - Création d’un superviseur : envoyer à `POST /api/auth/supervisors` un JSON `{ "username": "nouveau-superviseur", "email": "superviseur@example.com", "password": "un-mot-de-passe-long" }`. Le rôle est attribué côté serveur; ne pas envoyer de champ `role`.
 - Catalogue : `/api/articles/*`
 - Promotions publiques : `GET /api/promotions` et `GET /api/promotions/:slug`; gestion superviseur : `GET /api/promotions/admin`, `POST /api/promotions`, `PATCH /api/promotions/:id` et `DELETE /api/promotions/:id`.
@@ -95,6 +96,8 @@ network access to PostgreSQL.
 Le tableau de bord utilise les dates calendaires UTC, comme les règles de validité des promotions. La période inclut aujourd’hui et les jours précédents demandés; les requêtes couvrent `[début à 00:00 UTC, lendemain de la fin à 00:00 UTC)`. Les agrégats sont lus dans une transaction cohérente et les montants utilisent les valeurs historiques enregistrées sur les commandes et leurs lignes.
 
 Les routes de gestion exigent un cookie JWT. Les clients ne peuvent lire que leurs propres conversations et commandes. Les agents voient les conversations assignées ou non assignées. Les Supervisors voient les escalades et les indicateurs de pilotage.
+
+Les routes de profil et de changement de mot de passe nécessitent un cookie JWT valide et un rôle `client`; elles identifient le compte depuis le sujet du token et n’acceptent aucun identifiant de compte en entrée. Le profil n’expose que l’identifiant, le nom, l’email, le rôle et les dates du compte (ISO-8601), jamais le hash du mot de passe. Le changement n’exige pas le mot de passe actuel; la confirmation est contrôlée par le frontend et seul `newPassword` est envoyé à l’API. Le backend réutilise bcrypt avec le coût d’inscription. Les sessions sont des JWT stateless : le backend ne dispose pas de révocation ni de rotation à la suite d’un changement de mot de passe. Les autres sessions déjà ouvertes restent donc valides jusqu’à leur expiration configurée (le cookie expire au plus tard après 24 heures). Aucun limiteur de tentatives d’authentification n’est actuellement configuré dans le backend.
 
 ### Commandes et notifications
 
