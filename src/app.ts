@@ -13,13 +13,17 @@ import promotionRoutes from "./routes/promotions.js";
 import dashboardRoutes from "./routes/dashboard.js";
 import clientReviewRoutes from "./routes/client-reviews.js";
 import notificationRoutes from "./routes/notifications.js";
+import storefrontRoutes from "./routes/storefront.js";
 
 export const app = express();
-const allowedOrigins = new Set([config.frontendUrl, "http://localhost:3000", "http://localhost:3001", "http://127.0.0.1:3000", "http://127.0.0.1:3001"]);
-app.use(cors({ origin: (origin, callback) => {
-	if (!origin || allowedOrigins.has(origin)) callback(null, true);
-	else callback(new Error("Origine frontend non autorisée."));
-}, credentials: true }));
+const allowedOrigins = new Set([config.frontendUrl]);
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.has(origin)) callback(null, true);
+    else callback(new Error("Origine frontend non autorisée."));
+  },
+  credentials: true,
+}));
 app.use(express.json({ limit: "10mb" }));
 app.use(cookieParser());
 app.use("/media/client-reviews", express.static(config.clientReviewsStorageDir, {
@@ -41,4 +45,5 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/conversations", conversationRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/client-reviews", clientReviewRoutes);
+app.use("/api/storefront", storefrontRoutes);
 app.use(errorHandler);

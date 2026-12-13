@@ -6,7 +6,7 @@ import { prisma } from "../lib/prisma.js";
 import { authenticate, requireRoles } from "../middleware/auth.js";
 
 const router = Router();
-const categoryInput = z.object({ nom: z.string().trim().min(2).max(80) });
+export const categoryInput = z.object({ nom: z.string().trim().min(2).max(80) });
 
 function handleCategoryWriteError(error: unknown): never {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {

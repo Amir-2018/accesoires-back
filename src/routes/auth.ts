@@ -1,11 +1,13 @@
-import { Router, type Response } from "express";
+import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { Prisma, type User, type UserRole } from "@prisma/client";
 import { config } from "../config.js";
 import { asyncHandler, HttpError } from "../lib/http.js";
 import { prisma } from "../lib/prisma.js";
+import { setSessionCookie } from "../lib/session-cookie.js";
 import { authenticate, createAccessToken, requireRoles } from "../middleware/auth.js";
+import { createOAuthRouter } from "./oauth.js";
 
 const router = Router();
 const credentials = z.object({
@@ -47,8 +49,8 @@ export type ClientProfile = {
 
 export type ClientSelfServiceStore = {
   findProfile(userId: string): Promise<ClientProfile | null>;
-  findPasswordHash(userId: string): Promise<{ passwordHash: string } | null>;
-  updatePasswordHash(userId: string, expectedPasswordHash: string, newPasswordHash: string): Promise<boolean>;
+  findPasswordHash(userId: string): Promise<{ passwordHash: string | null } | null>;
+  updatePasswordHash(userId: string, expectedPasswordHash: string | null, newPasswordHash: string): Promise<boolean>;
 };
 
 export type LoginStore = {
@@ -119,7 +121,7 @@ export function createLoginRouter(store: LoginStore = loginStore) {
   loginRouter.post("/", asyncHandler(async (req, res) => {
     const input = credentials.parse(req.body);
     const user = await store.findByIdentifier(input.identifier);
-    if (!user || !(await bcrypt.compare(input.password, user.passwordHash))) {
+    if (!user?.passwordHash || !(await bcrypt.compare(input.password, user.passwordHash))) {
       throw new HttpError(401, "Email ou mot de passe incorrect.");
     }
     const token = await createAccessToken(user.id, user.role);
@@ -128,16 +130,6 @@ export function createLoginRouter(store: LoginStore = loginStore) {
     res.json({ user: safeUser });
   }));
   return loginRouter;
-}
-
-function setSessionCookie(res: Response, token: string) {
-  res.cookie(config.cookieName, token, {
-    httpOnly: true,
-    secure: config.isProduction,
-    sameSite: "lax",
-    maxAge: 24 * 60 * 60 * 1000,
-    path: "/",
-  });
 }
 
 router.post("/register", asyncHandler(async (req, res) => {
@@ -183,9 +175,15 @@ export function createSupervisorRegistrationRouter(
 router.use("/supervisors", createSupervisorRegistrationRouter());
 router.use(createClientSelfServiceRouter());
 router.use("/login", createLoginRouter());
+router.use(createOAuthRouter());
 
 router.post("/logout", (_req, res) => {
-  res.clearCookie(config.cookieName, { httpOnly: true, secure: config.isProduction, sameSite: "lax", path: "/" });
+  res.clearCookie(config.cookieName, {
+    httpOnly: true,
+    secure: config.isProduction,
+    sameSite: config.isProduction ? "none" : "lax",
+    path: "/",
+  });
   res.status(204).send();
 });
 

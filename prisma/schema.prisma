@@ -11,7 +11,7 @@ model User {
   id                    String                @id @default(cuid())
   username              String                @unique
   email                 String                @unique
-  passwordHash          String
+  passwordHash          String?
   role                  UserRole              @default(client)
   createdAt             DateTime              @default(now())
   updatedAt             DateTime              @updatedAt
@@ -25,6 +25,49 @@ model User {
   orders                Order[]
   messages              OrderMessage[]
   orderNotifications    OrderNotification[]
+  socialAccounts        SocialAccount[]
+}
+
+model SocialAccount {
+  id                String       @id @default(cuid())
+  provider          OAuthProvider
+  providerAccountId String
+  userId            String
+  createdAt         DateTime      @default(now())
+  user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model OAuthState {
+  id           String       @id @default(cuid())
+  stateHash    String       @unique
+  bindingHash  String
+  provider     OAuthProvider
+  flow         OAuthFlow
+  nonce        String?
+  codeVerifier String?
+  expiresAt   DateTime
+  createdAt   DateTime    @default(now())
+
+  @@index([expiresAt])
+}
+
+model StorefrontSettings {
+  id               String   @id @default("global")
+  siteName         String   @db.VarChar(120)
+  tagline          String?  @db.VarChar(160)
+  aboutTitle       String   @db.VarChar(120)
+  aboutDescription String   @db.VarChar(1000)
+  contactPhone     String?  @db.VarChar(40)
+  contactAddress   String?  @db.VarChar(240)
+  whatsappUrl      String?  @db.VarChar(500)
+  facebookUrl      String?  @db.VarChar(500)
+  instagramUrl     String?  @db.VarChar(500)
+  mapQuery         String?  @db.VarChar(240)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 }
 
 model Article {
@@ -265,6 +308,16 @@ enum UserRole {
   client
   agent
   supervisor
+}
+
+enum OAuthProvider {
+  google
+  facebook
+}
+
+enum OAuthFlow {
+  login
+  register
 }
 
 enum OrderStatus {
